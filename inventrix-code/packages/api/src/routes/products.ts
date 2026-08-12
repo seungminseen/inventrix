@@ -1,53 +1,92 @@
 import { Router } from 'express';
-import db from '../db.js';
-import { authenticate, requireAdmin, AuthRequest } from '../middleware/auth.js';
-import { generateProductImage } from '../services/imageGenerator.js';
+import type { RouterDeps } from '../deps.js';
+import * as productService from '../services/productService.js';
+import { asyncHandler } from '../middleware/errorHandler.js';
+import { validateBody, validateParams } from '../middleware/validate.js';
 import { protectedRouteRateLimit } from '../middleware/rateLimit.js';
+import { productSchema, generateImageSchema, idParamSchema } from '../validation/schemas.js';
+import { logger } from '../logger.js';
 
-const router = Router();
+export function createProductsRouter(deps: RouterDeps): Router {
+  const { db, auth, imageGenerator } = deps;
+  const router = Router();
 
-router.get('/', (req, res) => {
-  const products = db.prepare('SELECT * FROM products ORDER BY created_at DESC').all();
-  res.json(products);
-});
-
-router.get('/:id', (req, res) => {
-  const product = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
-  if (!product) {
-    return res.status(404).json({ error: 'Product not found' });
-  }
-  res.json(product);
-});
-
-router.post('/', protectedRouteRateLimit, authenticate, requireAdmin, (req: AuthRequest, res) => {
-  const { name, description, price, stock, image_url } = req.body;
-  const result = db.prepare('INSERT INTO products (name, description, price, stock, image_url) VALUES (?, ?, ?, ?, ?)').run(
-    name, description, price, stock, image_url
+  router.get(
+    '/',
+    asyncHandler(async (_req, res) => {
+      res.json(await productService.list(db));
+    }),
   );
-  res.status(201).json({ id: result.lastInsertRowid, name, description, price, stock, image_url });
-});
 
-router.put('/:id', protectedRouteRateLimit, authenticate, requireAdmin, (req: AuthRequest, res) => {
-  const { name, description, price, stock, image_url } = req.body;
-  db.prepare('UPDATE products SET name = ?, description = ?, price = ?, stock = ?, image_url = ? WHERE id = ?').run(
-    name, description, price, stock, image_url, req.params.id
+  router.get(
+    '/:id',
+    validateParams(idParamSchema),
+    asyncHandler(async (_req, res) => {
+      const { id } = res.locals.params as { id: number };
+      res.json(await productService.get(db, id));
+    }),
   );
-  res.json({ id: req.params.id, name, description, price, stock, image_url });
-});
 
-router.delete('/:id', protectedRouteRateLimit, authenticate, requireAdmin, (req: AuthRequest, res) => {
-  db.prepare('DELETE FROM products WHERE id = ?').run(req.params.id);
-  res.status(204).send();
-});
+  router.post(
+    '/',
+    protectedRouteRateLimit,
+    auth.authenticate,
+    auth.requireAdmin,
+    validateBody(productSchema),
+    asyncHandler(async (req, res) => {
+      const product = await productService.create(db, req.body as productService.ProductInput);
+      res.status(201).json(product);
+    }),
+  );
 
-router.post('/generate-image', protectedRouteRateLimit, authenticate, requireAdmin, async (req: AuthRequest, res) => {
-  try {
-    const { productName, description } = req.body;
-    const imageUrl = await generateProductImage(productName, description);
-    res.json({ imageUrl });
-  } catch (error) {
-    res.status(500).json({ error: 'Image generation failed' });
-  }
-});
+  router.put(
+    '/:id',
+    protectedRouteRateLimit,
+    auth.authenticate,
+    auth.requireAdmin,
+    validateParams(idParamSchema),
+    validateBody(productSchema),
+    asyncHandler(async (req, res) => {
+      const { id } = res.locals.params as { id: number };
+      const product = await productService.update(db, id, req.body as productService.ProductInput);
+      res.json(product);
+    }),
+  );
 
-export default router;
+  router.delete(
+    '/:id',
+    protectedRouteRateLimit,
+    auth.authenticate,
+    auth.requireAdmin,
+    validateParams(idParamSchema),
+    asyncHandler(async (_req, res) => {
+      const { id } = res.locals.params as { id: number };
+      await productService.remove(db, id);
+      res.status(204).send();
+    }),
+  );
+
+  router.post(
+    '/generate-image',
+    protectedRouteRateLimit,
+    auth.authenticate,
+    auth.requireAdmin,
+    validateBody(generateImageSchema),
+    asyncHandler(async (req, res) => {
+      const { productName, description } = req.body as { productName: string; description: string };
+      try {
+        const imageUrl = await imageGenerator.generate(productName, description);
+        res.json({ imageUrl });
+      } catch (err) {
+        // Keep a generic client message (do not leak provider/storage internals).
+        logger.error('image generation failed', {
+          requestId: req.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        res.status(500).json({ error: 'Image generation failed' });
+      }
+    }),
+  );
+
+  return router;
+}
