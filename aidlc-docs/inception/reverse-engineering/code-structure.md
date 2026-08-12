@@ -1,0 +1,262 @@
+# Code Structure
+
+## Build System
+
+- **Type**: pnpm workspaces (monorepo). Note that the root `package.json` declares a npm-style `workspaces` array while the actual workspace definition used by pnpm is `pnpm-workspace.yaml`; both point at `packages/*`.
+- **Configuration**:
+
+  | File | Role |
+  |------|------|
+  | `package.json` (root) | Scripts `dev` (runs api and frontend concurrently with `&`), `build` (api then frontend), `start` (api only). Private, version 1.0.0. |
+  | `pnpm-workspace.yaml` | Declares `packages/*`. Pins transitive overrides `path-to-regexp@0.1.13` and `qs@6.15.2`. Allows native post-install builds only for `bcrypt`, `better-sqlite3` and `esbuild`. |
+  | `packages/api/package.json` | ESM (`"type": "module"`). Scripts `dev` (`tsx watch`), `build` (`tsc`), `start` (`node dist/index.js`). |
+  | `packages/api/tsconfig.json` | ES2022 target and module, `moduleResolution: node`, `strict: true`, out to `./dist` from `./src`. |
+  | `packages/frontend/package.json` | ESM. Scripts `dev` (Vite), `build` (`tsc && vite build`), `preview`. |
+  | `packages/frontend/tsconfig.json` | ES2020, bundler resolution, `noEmit`, `jsx: react-jsx`, `strict: true` plus `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`. |
+  | `packages/frontend/tsconfig.node.json` | Referenced project for Vite config type checking. |
+  | `packages/frontend/vite.config.ts` | React plugin; dev proxy for `/api` and `/images` to `http://localhost:3000` with `changeOrigin: true`. |
+  | `pnpm-lock.yaml` | Committed lockfile. |
+  | `deploy.sh` / `destroy.sh` | Imperative AWS provisioning and teardown. |
+
+- **Notable absence**: no linter config, no formatter config, no test runner, no CI workflow inside `inventrix-code/`. The only GitHub Actions workflow in the repository (`.github/workflows/sync-aidlc-rules.yml`) belongs to the workshop template, not the application.
+
+## Key Classes/Modules
+
+```mermaid
+flowchart TD
+    subgraph API["packages/api"]
+        idx["index.ts<br/>composition root"]
+        db["db.ts<br/>Database handle, initDb"]
+        auth["middleware/auth.ts<br/>authenticate, requireAdmin,<br/>generateToken, AuthRequest"]
+        rate["middleware/rateLimit.ts<br/>authRateLimit,<br/>protectedRouteRateLimit"]
+        rAuth["routes/auth.ts"]
+        rProd["routes/products.ts"]
+        rOrd["routes/orders.ts"]
+        rAna["routes/analytics.ts"]
+        svc["services/imageGenerator.ts<br/>generateProductImage"]
+    end
+
+    subgraph FE["packages/frontend"]
+        main["main.tsx<br/>React root"]
+        app["App.tsx<br/>routes, ProtectedRoute"]
+        ctx["context/AuthContext.tsx<br/>AuthProvider, useAuth"]
+        layout["components/Layout.tsx<br/>nav shell, Outlet"]
+        pages["pages/<br/>9 page components"]
+    end
+
+    idx --> db
+    idx --> rAuth
+    idx --> rProd
+    idx --> rOrd
+    idx --> rAna
+    rAuth --> db
+    rAuth --> auth
+    rAuth --> rate
+    rProd --> db
+    rProd --> auth
+    rProd --> rate
+    rProd --> svc
+    rOrd --> db
+    rOrd --> auth
+    rOrd --> rate
+    rAna --> db
+    rAna --> auth
+    rAna --> rate
+
+    main --> app
+    app --> ctx
+    app --> layout
+    app --> pages
+    layout --> ctx
+    pages --> ctx
+```
+
+### Text Alternative
+
+- On the API side, `index.ts` depends on `db.ts` and all four routers. Every router depends on `db.ts`, `middleware/auth.ts` and `middleware/rateLimit.ts`. Only `routes/products.ts` additionally depends on `services/imageGenerator.ts`.
+- On the frontend side, `main.tsx` renders `App.tsx`, which wires `AuthContext`, `Layout` and the nine page components. `Layout` and the pages consume `AuthContext` through the `useAuth` hook.
+
+### Existing Files Inventory
+
+These are the source files that would be candidates for modification in a brownfield change.
+
+**Repository root (workshop template)**
+- `README.md` - Workshop template description (Korean)
+- `AGENTS.md` - Project-level agent rules: Korean responses, session continuity, security notes
+- `.github/workflows/sync-aidlc-rules.yml` - Template rule synchronisation workflow
+- `.kiro/steering/aws-aidlc-rules/core-workflow.md` - AI-DLC workflow steering rules
+- `.kiro/aws-aidlc-rule-details/**` - AI-DLC stage rule details (common, inception, construction, extensions, operations)
+- `.kiro/settings/mcp.json` - MCP server configuration
+
+**Application root: `inventrix-code/`**
+- `package.json` - Workspace root scripts and workspace declaration
+- `pnpm-workspace.yaml` - pnpm workspace packages, dependency overrides, native build allowlist
+- `pnpm-lock.yaml` - Locked dependency graph
+- `README.md` - Application setup, tech stack, default credentials, deployment instructions
+- `deploy.sh` - Interactive AWS provisioning and application deployment
+- `destroy.sh` - AWS resource teardown
+- `setup_info.txt` - Deployment output recording profile, region, instance id, key name and security group. Generated by `deploy.sh`, deleted by `destroy.sh`. Present in the working tree.
+- `inventrix-key.pem` - EC2 private key present in the working tree. Ignored by `.gitignore` (`*.pem`) but physically present on disk. See Code Quality Assessment.
+- `.gitignore` - Ignores `node_modules`, `dist`, `*.log`, `.env`, `*.db`, `.DS_Store`, `*.pem`
+- `.kiro/**` - A second, package-local copy of the AI-DLC rules, agents and a drawio skill
+
+**Backend: `inventrix-code/packages/api/`**
+- `package.json` - API dependencies and scripts
+- `tsconfig.json` - API TypeScript compiler options
+- `src/index.ts` - Express composition root: CORS, JSON parser, static images, `initDb()`, router mounts, listener
+- `src/db.ts` - SQLite connection, DDL for four tables, seeding of two users and 24 products
+- `src/middleware/auth.ts` - JWT verification, admin guard, token issuance, `AuthRequest` type
+- `src/middleware/rateLimit.ts` - Two rate limiter configurations
+- `src/routes/auth.ts` - `POST /login`, `POST /register`
+- `src/routes/products.ts` - Catalog list, get, create, update, delete, generate-image
+- `src/routes/orders.ts` - Order list, detail, create, status update
+- `src/routes/analytics.ts` - Dashboard aggregation, inventory listing
+- `src/services/imageGenerator.ts` - Bedrock Nova Canvas invocation and PNG persistence
+- `public/images/*.png` - 24 seeded product images plus any AI-generated images
+
+**Frontend: `inventrix-code/packages/frontend/`**
+- `package.json` - Frontend dependencies and scripts
+- `tsconfig.json`, `tsconfig.node.json` - Frontend compiler options
+- `vite.config.ts` - React plugin and dev proxy
+- `index.html` - SPA entry document
+- `src/main.tsx` - React root with StrictMode
+- `src/index.css` - Global styles (49 lines)
+- `src/App.tsx` - Route table and `ProtectedRoute` guard
+- `src/context/AuthContext.tsx` - Session state, login, register, logout, localStorage persistence
+- `src/components/Layout.tsx` - Navigation shell with role-conditional links and inline styles
+- `src/pages/Login.tsx` - Login form (BT-02)
+- `src/pages/Register.tsx` - Registration form (BT-01)
+- `src/pages/Storefront.tsx` - Catalog grid with stock badges (BT-03)
+- `src/pages/ProductDetail.tsx` - Product detail and order placement (BT-04, BT-05)
+- `src/pages/Orders.tsx` - Customer order history with GST breakdown (BT-06)
+- `src/pages/AdminDashboard.tsx` - KPI cards, recent orders, top products (BT-13)
+- `src/pages/AdminProducts.tsx` - Product CRUD form, table, image generation (BT-08 to BT-11)
+- `src/pages/AdminOrders.tsx` - Order queue with inline status selector (BT-12)
+- `src/pages/AdminInventory.tsx` - Stock table with derived status (BT-14)
+
+## Design Patterns
+
+### Router-per-Resource
+- **Location**: `packages/api/src/routes/{auth,products,orders,analytics}.ts`, mounted in `index.ts`
+- **Purpose**: Group endpoints by resource and keep the composition root thin.
+- **Implementation**: each module creates an Express `Router`, registers handlers, and default-exports the router. `index.ts` mounts each under `/api/{resource}`.
+
+### Middleware Chain for Cross-Cutting Concerns
+- **Location**: `packages/api/src/middleware/auth.ts`, `middleware/rateLimit.ts`, applied per-route
+- **Purpose**: Apply throttling, authentication and role authorization without duplicating logic in handlers.
+- **Implementation**: middleware are composed positionally per route, for example `router.post('/', protectedRouteRateLimit, authenticate, requireAdmin, handler)`. Authorization is opt-in per route rather than deny-by-default at the router level.
+
+### Request Type Augmentation
+- **Location**: `packages/api/src/middleware/auth.ts` (`AuthRequest extends Request`)
+- **Purpose**: Give handlers typed access to the authenticated principal.
+- **Implementation**: an interface adds an optional `user` property; handlers annotate their request parameter as `AuthRequest`. Because `user` is optional, handlers use optional chaining (`req.user?.id`) even on routes where authentication is guaranteed.
+
+### Shared Singleton Database Handle
+- **Location**: `packages/api/src/db.ts`
+- **Purpose**: One synchronous SQLite connection reused across all routers.
+- **Implementation**: the module instantiates `new Database('inventrix.db')` at import time and default-exports it. Every query uses `db.prepare(...)` with bound parameters.
+
+### Prepared Statements with Parameter Binding
+- **Location**: every database call across all routers
+- **Purpose**: Correctness and SQL injection resistance.
+- **Implementation**: all user-supplied values are passed as bound parameters; no string concatenation into SQL was found.
+
+### Idempotent Schema Bootstrap with Conditional Seeding
+- **Location**: `packages/api/src/db.ts` `initDb()`
+- **Purpose**: Make a fresh environment usable with no migration tooling.
+- **Implementation**: `CREATE TABLE IF NOT EXISTS` for all four tables, then seed users and products only when the `users` table is empty. There is no migration framework, so schema changes after first run are not applied.
+
+### React Context for Session State
+- **Location**: `packages/frontend/src/context/AuthContext.tsx`
+- **Purpose**: Share the authenticated user and token across the component tree.
+- **Implementation**: `AuthProvider` holds state and persists to `localStorage`; `useAuth` throws if used outside the provider.
+
+### Route Guard Component
+- **Location**: `packages/frontend/src/App.tsx` (`ProtectedRoute`)
+- **Purpose**: Client-side access control.
+- **Implementation**: a wrapper component reads `user` from context and returns a `Navigate` redirect when unauthenticated, or when `adminOnly` is set and the role is not `admin`. This is presentation-level only; the API independently enforces authorization.
+
+### Layout Route with Outlet
+- **Location**: `packages/frontend/src/components/Layout.tsx` and the nested routes in `App.tsx`
+- **Purpose**: Share the navigation shell across pages.
+- **Implementation**: a parent route renders `Layout`, which renders `<Outlet />` for the matched child. `/login` and `/register` sit outside the layout.
+
+### Extracted Service Module (partial)
+- **Location**: `packages/api/src/services/imageGenerator.ts`
+- **Purpose**: Isolate the Bedrock integration from HTTP concerns.
+- **Implementation**: a single exported async function encapsulating prompt construction, model invocation, decoding and file persistence. This is the only place the pattern is applied; all other business logic lives directly in route handlers.
+
+## Anti-patterns Observed
+
+Recorded here because they materially shape how changes must be made. Severity assessment is in `code-quality-assessment.md`.
+
+- **Business logic in route handlers**: order pricing, stock validation and analytics aggregation live inline in Express handlers, so they cannot be unit tested or reused without an HTTP layer.
+- **Non-transactional multi-write order creation**: `routes/orders.ts` inserts the order, then inserts line items and decrements stock in a loop, with no enclosing transaction. `better-sqlite3` supports `db.transaction(...)`, which is not used.
+- **Check-then-act stock validation**: stock is validated in one pass and decremented in a later pass, without a guard such as `UPDATE ... WHERE stock >= ?`, so concurrent orders can oversell.
+- **Inline styles throughout the frontend**: every component styles via `style={{ ... }}` object literals, including hover handlers that mutate `currentTarget.style`. There is no design system or CSS module boundary.
+- **Untyped database results**: query results are cast with `as any` in the routers rather than to declared row types, discarding the benefit of `strict: true`.
+- **Duplicated domain interfaces**: the `Product` and `Order` shapes are redeclared independently in several page components with no shared types package.
+- **Hard-coded business constant**: the GST rate `0.1` is embedded in the order handler.
+- **No error-handling middleware**: only the image generation endpoint has a `try/catch`. Any unexpected throw elsewhere falls through to Express's default handler.
+
+## Critical Dependencies
+
+### better-sqlite3
+- **Version**: ^9.2.2
+- **Usage**: `packages/api/src/db.ts` creates the connection; every router calls `db.prepare(...)`.
+- **Purpose**: Synchronous embedded SQL persistence. It is a native module, which is why `deploy.sh` installs `gcc`, `gcc-c++` and `make` on the instance and why `pnpm-workspace.yaml` allowlists its build script. Being file-based and synchronous, it constrains the system to a single writer process and a single instance.
+
+### express
+- **Version**: ^4.18.2
+- **Usage**: the entire HTTP layer.
+- **Purpose**: routing, middleware composition and static file serving. `pnpm-workspace.yaml` pins `path-to-regexp@0.1.13` and `qs@6.15.2`, which are Express transitive dependencies with known advisories, indicating a deliberate security override.
+
+### jsonwebtoken
+- **Version**: ^9.0.3
+- **Usage**: `middleware/auth.ts` for signing and verification.
+- **Purpose**: stateless bearer token authentication with a 7-day expiry. The signing secret falls back to a hard-coded string when `JWT_SECRET` is unset.
+
+### bcrypt
+- **Version**: ^6.0.0
+- **Usage**: `routes/auth.ts` and `db.ts` seeding.
+- **Purpose**: password hashing with cost factor 10. Uses the synchronous variants (`hashSync`, `compareSync`), which block the event loop for the duration of the hash.
+
+### @aws-sdk/client-bedrock-runtime
+- **Version**: ^3.1068.0
+- **Usage**: `services/imageGenerator.ts`.
+- **Purpose**: invokes `amazon.nova-canvas-v1:0`. Requires AWS credentials and Bedrock model access in the configured region. This is the only cloud service the application calls at runtime.
+
+### express-rate-limit
+- **Version**: ^8.5.2
+- **Usage**: `middleware/rateLimit.ts`.
+- **Purpose**: brute-force and abuse mitigation. Uses the default in-memory store, so counters are per-process and reset on restart.
+
+### cors
+- **Version**: ^2.8.5
+- **Usage**: `index.ts` via `app.use(cors())`.
+- **Purpose**: cross-origin support. Invoked with no options, which permits any origin.
+
+### react, react-dom
+- **Version**: ^18.2.0
+- **Usage**: the whole frontend.
+- **Purpose**: UI rendering with hooks and StrictMode.
+
+### react-router-dom
+- **Version**: ^6.30.4
+- **Usage**: `App.tsx`, `Layout.tsx`, several pages.
+- **Purpose**: client-side routing, nested layout routes, guarded redirects.
+
+### vite and @vitejs/plugin-react
+- **Version**: vite ^5.0.10, plugin ^4.2.1
+- **Usage**: frontend dev server and production bundling.
+- **Purpose**: fast HMR development, dev proxy to the API, and the static bundle that nginx serves in deployment.
+
+### typescript
+- **Version**: ^5.3.3 in both packages
+- **Usage**: compilation for both packages.
+- **Purpose**: static typing. Both packages enable `strict`, though the API undermines it with `as any` casts on query results.
+
+### tsx
+- **Version**: ^4.7.0 (api devDependency)
+- **Usage**: `pnpm dev` in the API package.
+- **Purpose**: run TypeScript directly with watch mode, avoiding a build step in development.

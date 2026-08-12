@@ -1,0 +1,6 @@
+AWS_PROFILE=default
+AWS_REGION=us-east-1
+INSTANCE_ID=i-0e8d86d6cc1bcea4a
+KEY_NAME=inventrix-key
+SECURITY_GROUP_NAME=inventrix-sg
+SECURITY_GROUP_ID=sg-0b9eebf9c6f580815
