@@ -482,3 +482,112 @@ All six mandatory areas were evaluated. Every area is currently unresolved becau
 **Context**: INCEPTION - Workflow Planning Steps 1-8
 
 ---
+## Workflow Planning - User Approval
+**Timestamp**: 2026-08-12T04:00:00Z
+**User Input**: "승인 후 다음 단계로 진행해줘."
+**AI Response**: "Workflow Planning approved. Marked complete in aidlc-state.md. Proceeding to Application Design per inception/application-design.md. Application Design has two parts: (1) create application-design-plan.md with checkboxes and embedded clarifying questions, gate for answers; (2) generate design artifacts after answers received."
+**Context**: INCEPTION - Workflow Planning approval gate passed
+
+---
+
+## Application Design - Part 1 Plan + Questions (GATE)
+**Timestamp**: 2026-08-12T04:00:00Z
+**User Input**: "승인 후 다음 단계로 진행해줘."
+**AI Response**: "Analyzed requirements.md and execution-plan.md. Created aidlc-docs/inception/plans/application-design-plan.md (Korean) with checkboxed design steps, the 5 mandatory artifacts, and 8 embedded clarifying questions on genuinely open component-level decisions (domain layering scope, DB access abstraction, validation approach, config/secrets loading, bcrypt vs bcryptjs, migration tool, frontend apiClient + shared types, error response envelope). STOPPED at answer gate - will not generate design artifacts until all [Answer]: tags are filled and analyzed for ambiguity. Extensions all disabled; no extension enforcement at this stage."
+**Context**: INCEPTION - Application Design Steps 1-6, answer gate
+
+---
+## Application Design - Answers Received and Analyzed
+**Timestamp**: 2026-08-12T04:20:00Z
+**User Input**: "답변 완료. 계속 진행해줘." (application-design-plan.md Q1-Q8 all answered A)
+**AI Response**: "All 8 answers are A, unambiguous single choices. Ran ambiguity analysis per application-design.md Steps 8-9. One apparent tension checked and resolved: Q1=A (extract only orders to a service) with Q2=A (repository pattern) is coherent - every resource abstracts DB access behind a repository (for testability), while a dedicated service layer is added only for orders; non-order route handlers call their repositories directly. No follow-up questions needed. Generating the 5 application design artifacts in Korean."
+**Context**: INCEPTION - Application Design Steps 8-9 complete
+
+### Recorded Answers
+| Q | Decision | Answer |
+|---|----------|--------|
+| 1 | Domain layer extraction scope | A - orders only gets a service; others keep handler logic |
+| 2 | DB access abstraction | A - repository pattern per resource |
+| 3 | Input validation | A - Zod |
+| 4 | Config/secret loading | A - central typed config module, startup validation |
+| 5 | Password hashing | A - replace bcrypt with bcryptjs |
+| 6 | Migration tool | A - node-pg-migrate |
+| 7 | apiClient / shared types | A - apiClient only, types local to frontend (TD-7 stays out of scope) |
+| 8 | Error envelope | A - keep { "error": "message" } |
+
+---
+
+## Application Design - Part 2 Artifacts Generated
+**Timestamp**: 2026-08-12T04:20:00Z
+**User Input**: "(no additional input - generating per approved plan)"
+**AI Response**: "Generated 5 artifacts in aidlc-docs/inception/application-design/ (Korean): components.md, component-methods.md, services.md, component-dependency.md, application-design.md. Design reflects all 8 answers. Mermaid diagrams validated. Extensions all disabled; no extension enforcement at this stage."
+**Context**: INCEPTION - Application Design Step 10
+
+
+## Application Design - Content Validation + Approval Request
+**Timestamp**: 2026-08-12T04:20:00Z
+**User Input**: "(no user input - validation and approval gate)"
+**AI Response**: "Validated all 5 Mermaid diagrams in the application-design artifacts with the mermaid parser (5/5 passed). Presented Application Design completion with Request Changes / Add ... / Approve options per application-design.md Step 12. Awaiting explicit approval before Units Generation."
+**Context**: INCEPTION - Application Design Steps 11-13, approval gate
+
+---
+## Application Design - User Approval
+**Timestamp**: 2026-08-12T04:45:00Z
+**User Input**: "승인하고 Unit Generation 단계는 다음과 같이 3가지 Unit으로 코드 오버랩이 가능하면 없이 세 명이 일을 나누어서 하고 다시 merge 할 때 에러가 발생하지 않도록 잘 나누어줘. Unit은 1. FrontEnd, 2. 인프라, 3. BackEnd로 구별해서 만들어줘. 이제 위의 방식으로 Unit Generation 해줘."
+**AI Response**: "Application Design approved. Proceeding to Units Generation with a user-directed decomposition: exactly 3 units by layer (Frontend, Infrastructure, Backend), optimized for parallel work by 3 people with no shared-file edits and conflict-free merges. The user pre-decided the decomposition strategy and instructed to proceed now, so the Part 1 question-gate is folded into the plan document rather than blocking; assumptions are surfaced for adjustment at the completion approval gate."
+**Context**: INCEPTION - Application Design approval gate passed; Units Generation start
+
+---
+
+## Units Generation - Decomposition Approach (user-directed)
+**Timestamp**: 2026-08-12T04:45:00Z
+**User Input**: "(directive captured above)"
+**AI Response**: "Decomposed into 3 units by architectural layer with file-ownership boundaries so no two units edit the same file, and 3 frozen interface contracts (IC-1 API response contract, IC-2 environment variable contract, IC-3 image URL/routing contract) agreed up front as the merge-safety mechanism. The earlier 7-phase roadmap (U0-U6) is folded into these 3 units: Backend absorbs Phase 0/1/2 and backend parts of Phase 3; Infrastructure absorbs Phase 4/6 and infra parts of Phase 3; Frontend absorbs Phase 5. Root pnpm-lock.yaml is not hand-edited by any unit and is regenerated once at integration. infra/ is CloudFormation (not a pnpm package), so pnpm-workspace.yaml needs no change. Generated unit-of-work-plan.md, unit-of-work.md, unit-of-work-dependency.md (includes file-ownership matrix, interface contracts, merge strategy), unit-of-work-story-map.md (requirement-to-unit map, since no user stories). All in Korean. Mermaid validated."
+**Context**: INCEPTION - Units Generation Part 1 + Part 2
+
+
+## Units Generation - Artifacts Complete + Approval Request
+**Timestamp**: 2026-08-12T04:45:00Z
+**User Input**: "(no user input - validation and approval gate)"
+**AI Response**: "Generated 4 artifacts in Korean: unit-of-work-plan.md (plans/), unit-of-work.md, unit-of-work-dependency.md, unit-of-work-story-map.md (application-design/). 3 units by layer with disjoint file ownership and 3 interface contracts. Validated 2 Mermaid diagrams (2/2 passed). Presented Units Generation completion with Request Changes / Approve options per units-generation.md Step 16. Awaiting explicit approval before CONSTRUCTION phase."
+**Context**: INCEPTION - Units Generation Steps 12-17, approval gate
+
+---
+
+
+## Units Generation - Execution Order Update + Interim Infra Scope
+**Timestamp**: 2026-08-12T05:10:00Z
+**User Input (1)**: "승인 전 우선 인프라를 먼저 구현하고 실행하고, FrontEnd, BackEnd를 이후에 병렬 적으로 구현해서 다시 인프라와 합쳐서 실행할 수 있도록 유닛 실행 계획 업데이트 해줘."
+**User Input (2)**: "현재 웹 코드로 올려놓고 실행할 수 있도록만 인프라 설계해서 진행해줘."
+**AI Response**: "Updated unit-of-work execution order to infrastructure-first (deploy + verify), then Frontend/Backend in parallel, then integrate. Per the second directive, the Infrastructure unit's FIRST deliverable is narrowed to an INTERIM 'lift-and-shift' infrastructure that hosts the CURRENT unmodified Inventrix code (SQLite, local-disk images, single process) so it can be uploaded and run. Because the current app is stateful (SQLite file, local images), this interim infra is intentionally a SINGLE EC2 - not ASG/RDS/multi-AZ. The full target architecture (RDS Multi-AZ, ASG, S3/CloudFront) remains for later, after the Backend unit makes the app stateless. Produced: infrastructure design doc (construction/infrastructure/), a minimal CloudFormation template (inventrix-code/infra/current-code/template.yaml), and a deploy helper (inventrix-code/infra/current-code/deploy.sh). Improvements over existing deploy.sh: SSM Session Manager (no SSH key, avoids C-1), IAM instance role (bedrock:InvokeModel, no access keys), S3 artifact delivery. NO application code modified. NOTE: existing setup_info.txt shows a prior deployment (us-east-1, instance i-0e8d86d6cc1bcea4a) which is left untouched. Actual AWS provisioning (cloudformation deploy) is NOT executed - it is high-risk (cost, real resources) and awaits explicit user confirmation with account/region."
+**Context**: INCEPTION->CONSTRUCTION transition, Infrastructure unit interim scope. This descoping supersedes the full-infra-first ordering for the immediate step only.
+
+---
+
+
+## Interim Infra - Deploy Authorized by User
+**Timestamp**: 2026-08-12T05:30:00Z
+**User Input**: "1. default / us-east-1  2. ALLOWED_CIDR 은 0.0.0.0/0  3. 배포까지 해줘. 진행해줘."
+**AI Response**: "User authorized actual AWS deployment: profile=default, region=us-east-1, ALLOWED_CIDR=0.0.0.0/0, and requested I perform the deploy. Verified credentials, then packaged current code, uploaded to S3 artifact bucket, and ran cloudformation deploy for stack inventrix-interim. High-risk action explicitly authorized. BedrockRegion defaults to us-east-1 (Nova Canvas available there)."
+**Context**: CONSTRUCTION - Infrastructure unit interim deploy (real AWS resources, cost incurred)
+
+---
+
+
+## Interim Infra - Deploy Completed and Verified
+**Timestamp**: 2026-08-12T05:45:00Z
+**User Input**: "(deploy authorized in previous message)"
+**AI Response**: "Deployed stack inventrix-interim to account 687074744012 / us-east-1. Verified end-to-end after instance boot: GET /api/products -> 200 (24 products), POST /api/auth/login admin -> token issued, role admin; GET / (frontend index) -> 200; GET /images/laptop.png -> 200 (331663 bytes). App is live and fully functional on the current unmodified code."
+**Context**: CONSTRUCTION - Infrastructure unit interim deploy SUCCESS
+
+### Deployment Outputs
+- Account: 687074744012 (WSParticipantRole)
+- Region: us-east-1
+- Stack: inventrix-interim
+- InstanceId: i-0b736ca90e6dd0109
+- Elastic IP / AppUrl: http://100.50.35.170
+- Artifact bucket: inventrix-artifacts-687074744012-us-east-1 (key inventrix/app.tar.gz)
+- Access: SSM Session Manager (no SSH key)
+- Teardown: aws cloudformation delete-stack --stack-name inventrix-interim --region us-east-1 --profile default (then empty+delete artifact bucket)
+
+---

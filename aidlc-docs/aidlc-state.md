@@ -4,8 +4,8 @@
 - **Project Name**: Inventrix
 - **Project Type**: Brownfield
 - **Start Date**: 2026-08-12T01:59:29Z
-- **Current Phase**: INCEPTION
-- **Current Stage**: Workflow Planning (execution-plan.md complete, awaiting user approval before Application Design)
+- **Current Phase**: CONSTRUCTION (Infrastructure unit, interim scope)
+- **Current Stage**: Interim infra DEPLOYED and verified. Current code live at http://100.50.35.170 (us-east-1, stack inventrix-interim, instance i-0b736ca90e6dd0109).
 
 ## Workspace State
 - **Existing Code**: Yes
@@ -39,9 +39,9 @@ All three opt-in extensions were declined by the user (Q9=B, Q10=B, Q11=C). No e
 - [x] Reverse Engineering - Approved by user on 2026-08-12T02:20:00Z
 - [x] Requirements Analysis - Approved by user on 2026-08-12T03:40:00Z
 - [x] User Stories - SKIPPED (migration/refactor, no new user-facing features, user did not opt in)
-- [x] Workflow Planning - execution-plan.md generated 2026-08-12T03:40:00Z (awaiting user approval)
-- [ ] Application Design - EXECUTE (per execution plan)
-- [ ] Units Generation - EXECUTE (per execution plan)
+- [x] Workflow Planning - Approved by user on 2026-08-12T04:00:00Z
+- [x] Application Design - Approved by user on 2026-08-12T04:45:00Z. Decisions Q1-Q8 all A
+- [x] Units Generation - 4 artifacts generated 2026-08-12T04:45:00Z (awaiting user approval). User-directed 3-unit layer split (Frontend / Infrastructure / Backend), disjoint file ownership, 3 interface contracts (IC-1 API response, IC-2 env vars, IC-3 image URL/routing) for conflict-free parallel merge
 
 ### CONSTRUCTION PHASE (per execution plan - all EXECUTE)
 - [ ] Functional Design - EXECUTE (per-unit)
@@ -56,7 +56,14 @@ All three opt-in extensions were declined by the user (Q9=B, Q10=B, Q11=C). No e
 - **Risk level**: High
 - **Stages to execute**: Application Design, Units Generation, then per-unit Functional/NFR/NFR Design/Infrastructure Design/Code Generation, then Build and Test
 - **Stages skipped**: User Stories (no new user-facing capability)
-- **Proposed units**: U0 test safety net, U1 order integrity, U2 PostgreSQL, U3 statelessness, U4 infrastructure, U5 frontend, U6 CI/observability (to be finalized in Units Generation)
+- **Proposed units (superseded)**: U0-U6 7-phase draft in execution-plan.md
+- **Final units (Units Generation, user-directed)**: 3 units by layer
+  - Unit 1 Frontend: packages/frontend/** (FR-25~29)
+  - Unit 2 Infrastructure: infra/**, CI, deploy/upload scripts (FR-24, FR-34~51, FR-53)
+  - Unit 3 Backend: packages/api/** + schema/seed/migration/tests (FR-1~23, FR-30~33, FR-52, NFR-TEST-*)
+  - Merge safety: disjoint file ownership; pnpm-lock.yaml regenerated at integration (not hand-edited); 3 frozen interface contracts IC-1/IC-2/IC-3
+  - Backend internal order: Phase 0 test/security -> Phase 1 integrity -> Phase 2 PostgreSQL -> Phase 3 statelessness(app)
+  - Integration order: Backend -> Frontend -> Infrastructure -> pnpm install regen + verify
 
 ### OPERATIONS PHASE
 - [ ] Operations - Placeholder
@@ -132,3 +139,21 @@ All three opt-in extensions were declined by the user (Q9=B, Q10=B, Q11=C). No e
 
 ## Next Step
 User answers the 11 questions in aidlc-docs/inception/requirements/requirement-verification-questions.md, then requirements.md is generated (Step 7).
+
+
+## Interim Infrastructure (Current Code) - Status
+- **Goal**: run the current unmodified Inventrix code on a single EC2 (lift-and-shift). Not the full target architecture.
+- **Artifacts**:
+  - aidlc-docs/construction/infrastructure/infrastructure-design-current-code.md (design, Korean)
+  - inventrix-code/infra/current-code/template.yaml (CloudFormation, cfn-lint valid)
+  - inventrix-code/infra/current-code/deploy.sh (package -> S3 -> cfn deploy helper, bash syntax OK)
+- **Design**: single EC2 (AL2023, t3.small), SG allows only HTTP 80 from AllowedCidr, IAM instance role (SSM core + bedrock:InvokeModel + artifact S3 read), EIP, S3 artifact delivery, nginx + PM2 running current code, SQLite + local images on instance.
+- **Improvements over deploy.sh**: SSM instead of SSH key (no pem, avoids C-1), IAM role instead of access keys, S3 artifact instead of scp.
+- **App code**: UNMODIFIED. C-2 (JWT fallback) and C-3 (default seeded creds) intentionally remain in this interim step; resolved later in Backend unit.
+- **DEPLOYED**: 2026-08-12T05:45:00Z to account 687074744012 / us-east-1. Verified live (products 24, admin login OK, frontend 200, images 200).
+  - Stack: inventrix-interim | InstanceId: i-0b736ca90e6dd0109 | AppUrl: http://100.50.35.170
+  - Artifact bucket: inventrix-artifacts-687074744012-us-east-1
+  - Access: SSM Session Manager
+  - Teardown: `aws cloudformation delete-stack --stack-name inventrix-interim --region us-east-1 --profile default` then empty+delete the artifact bucket
+- **Deploy command (repeat/redeploy)**: `cd inventrix-code/infra/current-code && AWS_PROFILE=default AWS_REGION=us-east-1 ./deploy.sh`
+- Existing setup_info.txt deployment (us-east-1, i-0e8d86d6cc1bcea4a) left untouched.
